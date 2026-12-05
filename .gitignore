@@ -1,0 +1,4 @@
+/target/
+/bin/
+scheduler.db
+/backups/
