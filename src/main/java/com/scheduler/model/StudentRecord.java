@@ -10,6 +10,7 @@ public class StudentRecord {
     private String studentNo;
     private String fullName;
     private Section section;
+    private String email; // school email, optional; used to sign up and log in
 
     public StudentRecord() { }
 
@@ -31,6 +32,9 @@ public class StudentRecord {
 
     public Section getSection() { return section; }
     public void setSection(Section section) { this.section = section; }
+
+    public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
 
     @Override
     public String toString() {

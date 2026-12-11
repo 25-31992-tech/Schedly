@@ -29,11 +29,13 @@ public class StudentsPanel extends CrudPanel<StudentRecord> {
     private final JTextField nameField = new JTextField();
     private final DefaultComboBoxModel<Section> sectionModel = new DefaultComboBoxModel<>();
     private final JComboBox<Section> sectionBox = new JComboBox<>(sectionModel);
+    private final JTextField emailField = new JTextField();
     /** Lowercase section name -> section, for CSV import. */
     private final transient Map<String, Section> sectionsByName = new HashMap<>();
     private JLabel numberError;
     private JLabel nameError;
     private JLabel sectionError;
+    private JLabel emailError;
 
     public StudentsPanel() {
         initialize();
@@ -42,14 +44,15 @@ public class StudentsPanel extends CrudPanel<StudentRecord> {
     @Override protected String getTitle() { return "Students"; }
     @Override protected String getItemName() { return "student"; }
     @Override protected String[] getColumnNames() {
-        return new String[] {"ID", "Student no.", "Full name", "Section"};
+        return new String[] {"ID", "Student no.", "Full name", "Section", "School email"};
     }
     @Override protected CrudDao<StudentRecord> getDao() { return dao; }
     @Override protected int getId(StudentRecord s) { return s.getId(); }
 
     @Override
     protected Object[] toRow(StudentRecord s) {
-        return new Object[] {s.getId(), s.getStudentNo(), s.getFullName(), s.getSection().getName()};
+        return new Object[] {s.getId(), s.getStudentNo(), s.getFullName(), s.getSection().getName(),
+                s.getEmail() == null ? "" : s.getEmail()};
     }
 
     /** Sections may have been added on the Sections tab, so reload them every time. */
@@ -82,6 +85,8 @@ public class StudentsPanel extends CrudPanel<StudentRecord> {
         numberError = addField("Student number", numberField);
         nameError = addField("Full name", nameField);
         sectionError = addField("Section", sectionBox);
+        emailField.putClientProperty("JTextField.placeholderText", "Optional - needed to sign up");
+        emailError = addField("School email", emailField);
     }
 
     @Override
@@ -89,6 +94,7 @@ public class StudentsPanel extends CrudPanel<StudentRecord> {
         numberField.setText(s.getStudentNo());
         nameField.setText(s.getFullName());
         selectSection(s.getSection().getId());
+        emailField.setText(s.getEmail() == null ? "" : s.getEmail());
     }
 
     @Override
@@ -96,6 +102,7 @@ public class StudentsPanel extends CrudPanel<StudentRecord> {
         numberField.setText("");
         nameField.setText("");
         sectionBox.setSelectedIndex(sectionModel.getSize() > 0 ? 0 : -1);
+        emailField.setText("");
     }
 
     @Override
@@ -106,16 +113,19 @@ public class StudentsPanel extends CrudPanel<StudentRecord> {
         String sectionMsg = sectionModel.getSize() == 0
                 ? "Add a section first (Sections tab)." : Validator.requireSelection(sectionBox.getSelectedItem(), "Section");
         ok &= showError(sectionBox, sectionError, sectionMsg);
+        ok &= showError(emailField, emailError, Validator.validateEmail(emailField.getText()));
         if (!ok) {
             return null;
         }
-        return new StudentRecord(id, numberField.getText().trim(), nameField.getText().trim(),
+        StudentRecord s = new StudentRecord(id, numberField.getText().trim(), nameField.getText().trim(),
                 (Section) sectionBox.getSelectedItem());
+        s.setEmail(Validator.normalizeEmail(emailField.getText()));
+        return s;
     }
 
     @Override
     protected String[] getCsvHeaders() {
-        return new String[] {"Student number", "Full name", "Section"};
+        return new String[] {"Student number", "Full name", "Section", "School email"};
     }
 
     @Override
@@ -127,6 +137,9 @@ public class StudentsPanel extends CrudPanel<StudentRecord> {
         if (section == null) {
             throw new IllegalArgumentException("Section \"" + values[2] + "\" doesn't exist. Add it first.");
         }
-        return new StudentRecord(0, values[0], values[1], section);
+        failIf(Validator.validateEmail(values[3]));
+        StudentRecord s = new StudentRecord(0, values[0], values[1], section);
+        s.setEmail(Validator.normalizeEmail(values[3]));
+        return s;
     }
 }

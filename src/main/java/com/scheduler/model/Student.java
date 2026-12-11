@@ -37,6 +37,19 @@ public class Student extends User {
         return record != null ? record.getSection() : null;
     }
 
+    /** A student's first password is their own student number. */
+    @Override
+    public String getDefaultPassword() {
+        return record == null ? null : record.getStudentNo();
+    }
+
+    /** Classes and exams of my section (TBA exams included). */
+    @Override
+    public boolean isInvolvedIn(ScheduleEntry entry) {
+        Section mine = getSection();
+        return mine != null && entry.getSection() != null && entry.getSection().getId() == mine.getId();
+    }
+
     public StudentRecord getRecord() { return record; }
     public void setRecord(StudentRecord record) { this.record = record; }
 }

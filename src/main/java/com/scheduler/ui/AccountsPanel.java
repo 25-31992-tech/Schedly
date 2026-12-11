@@ -153,8 +153,8 @@ public class AccountsPanel extends CrudPanel<User> {
         String dots = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
         passwordField.putClientProperty("JTextField.placeholderText", dots);
         confirmField.putClientProperty("JTextField.placeholderText", dots);
-        if (PasswordHasher.matches(AuthService.DEFAULT_PASSWORD.toCharArray(), u.getSalt(), u.getPasswordHash())) {
-            passwordLabelHint.setText("\u26A0 Still the default password. Set a new one.");
+        if (AuthService.isDefaultPassword(u)) {
+            passwordLabelHint.setText("Warning: still the default password. Set a new one.");
             passwordLabelHint.setForeground(UiTheme.ERROR_RED);
         } else {
             passwordLabelHint.setText("Own password set. Leave both blank to keep it.");

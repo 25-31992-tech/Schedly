@@ -56,6 +56,12 @@ public class ClassEntry extends ScheduleEntry {
     public Person getTeacher() { return teacher; }
     public void setTeacher(Person teacher) { this.teacher = teacher; }
 
+    /** Online classes never use a room, even if an old record still has one saved. */
+    @Override
+    public Room getRoom() {
+        return classType != null && !classType.needsRoom() ? null : super.getRoom();
+    }
+
     public ClassType getClassType() { return classType; }
     public void setClassType(ClassType classType) { this.classType = classType; }
 

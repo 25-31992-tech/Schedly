@@ -20,8 +20,10 @@ public class PersonsPanel extends CrudPanel<Person> {
     private final transient PersonDAO dao = new PersonDAO();
     private final JTextField nameField = new JTextField();
     private final JComboBox<String> titleBox = new JComboBox<>(TITLES);
+    private final JTextField emailField = new JTextField();
     private JLabel nameError;
     private JLabel titleError;
+    private JLabel emailError;
 
     public PersonsPanel() {
         initialize(); // last line: our fields exist now
@@ -29,38 +31,42 @@ public class PersonsPanel extends CrudPanel<Person> {
 
     @Override protected String getTitle() { return "Teachers"; }
     @Override protected String getItemName() { return "teacher"; }
-    @Override protected String[] getColumnNames() { return new String[] {"ID", "Full name", "Title"}; }
+    @Override protected String[] getColumnNames() { return new String[] {"ID", "Full name", "Title", "School email"}; }
     @Override protected CrudDao<Person> getDao() { return dao; }
     @Override protected int getId(Person p) { return p.getId(); }
 
     @Override
     protected Object[] toRow(Person p) {
-        return new Object[] {p.getId(), p.getFullName(), p.getTitle()};
+        return new Object[] {p.getId(), p.getFullName(), p.getTitle(), p.getEmail() == null ? "" : p.getEmail()};
     }
 
     @Override
     protected void buildForm() {
         nameError = addField("Full name", nameField);
         titleError = addField("Title", titleBox);
+        emailField.putClientProperty("JTextField.placeholderText", "Optional - needed to sign up");
+        emailError = addField("School email", emailField);
     }
 
     @Override
     protected void fillForm(Person p) {
         nameField.setText(p.getFullName());
         titleBox.setSelectedItem(p.getTitle());
+        emailField.setText(p.getEmail() == null ? "" : p.getEmail());
     }
 
     @Override
     protected void clearFormFields() {
         nameField.setText("");
         titleBox.setSelectedIndex(0);
+        emailField.setText("");
     }
 
     // ---------- CSV import ----------
 
     @Override
     protected String[] getCsvHeaders() {
-        return new String[] {"Full name", "Title"};
+        return new String[] {"Full name", "Title", "School email"};
     }
 
     @Override
@@ -71,7 +77,10 @@ public class PersonsPanel extends CrudPanel<Person> {
             throw new IllegalArgumentException("Title must be Mr., Ms., Mrs., Dr. or Prof. (got \""
                     + values[1] + "\").");
         }
-        return new Person(0, values[0], title);
+        failIf(Validator.validateEmail(values[2]));
+        Person p = new Person(0, values[0], title);
+        p.setEmail(Validator.normalizeEmail(values[2]));
+        return p;
     }
 
     /** Accepts "ms", "MS", "Ms" or "Ms." and returns the official "Ms."; null if unknown. */
@@ -91,9 +100,12 @@ public class PersonsPanel extends CrudPanel<Person> {
                 Validator.validatePersonName(nameField.getText(), "Full name"));
         ok &= showError(titleBox, titleError,
                 Validator.requireSelection(titleBox.getSelectedItem(), "Title"));
+        ok &= showError(emailField, emailError, Validator.validateEmail(emailField.getText()));
         if (!ok) {
             return null;
         }
-        return new Person(id, nameField.getText().trim(), (String) titleBox.getSelectedItem());
+        Person p = new Person(id, nameField.getText().trim(), (String) titleBox.getSelectedItem());
+        p.setEmail(Validator.normalizeEmail(emailField.getText()));
+        return p;
     }
 }

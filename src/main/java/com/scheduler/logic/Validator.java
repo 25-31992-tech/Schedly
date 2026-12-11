@@ -88,6 +88,24 @@ public final class Validator {
         return null;
     }
 
+    private static final Pattern EMAIL = Pattern.compile("[^\\s@]+@[^\\s@]+\\.[^\\s@]+");
+
+    /** School email: optional (blank is fine), but if typed it must look like name@school.edu. */
+    public static String validateEmail(String email) {
+        if (email == null || email.isBlank()) {
+            return null;
+        }
+        if (email.trim().length() > MAX_TEXT || !EMAIL.matcher(email.trim()).matches()) {
+            return "Enter a valid email, like juan.delacruz@school.edu.ph.";
+        }
+        return null;
+    }
+
+    /** Blank email becomes null (no email), otherwise trimmed and lowercase so matching is easy. */
+    public static String normalizeEmail(String email) {
+        return email == null || email.isBlank() ? null : email.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
     public static String validateUsername(String username) {
         String error = requireText(username, "Username");
         if (error != null) {

@@ -109,9 +109,9 @@ public class CsvImportDialog<T> extends JDialog {
 
     private void buildUi() {
         fileField.setEditable(false);
-        JButton browse = new JButton("Browse");
+        JButton browse = UiTheme.secondary(new JButton("Browse"));
         browse.addActionListener(e -> chooseFile());
-        JButton template = new JButton("Download template");
+        JButton template = UiTheme.primary(new JButton("Download template"));
         template.addActionListener(e -> saveTemplate());
 
         JPanel fileRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
@@ -120,13 +120,15 @@ public class CsvImportDialog<T> extends JDialog {
         fileRow.add(template);
 
         JTable preview = new JTable(previewModel);
-        preview.setRowHeight(28);
-        preview.getColumnModel().getColumn(0).setMaxWidth(50);
+        preview.getColumnModel().getColumn(0).setMaxWidth(60);
         preview.getColumnModel().getColumn(headers.length + 1).setPreferredWidth(380); // room for errors
+        BinderCard previewCard = new BinderCard(new JScrollPane(preview));
+        // Status column: green "Ready" pill or a red pill with the reason, like the design
+        preview.getColumnModel().getColumn(headers.length + 1).setCellRenderer(new StatusPill());
 
         message.setBorder(BorderFactory.createEmptyBorder(8, 0, 8, 0));
 
-        JButton cancel = new JButton("Cancel");
+        JButton cancel = UiTheme.secondary(new JButton("Cancel"));
         cancel.addActionListener(e -> dispose());
         UiTheme.primary(importButton);
         importButton.setEnabled(false);
@@ -151,7 +153,7 @@ public class CsvImportDialog<T> extends JDialog {
         JPanel root = new JPanel(new BorderLayout());
         root.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
         root.add(top, BorderLayout.NORTH);
-        root.add(new JScrollPane(preview), BorderLayout.CENTER);
+        root.add(previewCard, BorderLayout.CENTER);
         root.add(bottom, BorderLayout.SOUTH);
         setContentPane(root);
     }
@@ -231,9 +233,9 @@ public class CsvImportDialog<T> extends JDialog {
             try {
                 validItems.add(parser.parse(values));
                 validRowNumbers.add(rowNumber);
-                tableRow[tableRow.length - 1] = "✔ Ready";
+                tableRow[tableRow.length - 1] = "Ready";
             } catch (IllegalArgumentException ex) {
-                tableRow[tableRow.length - 1] = "✘ " + ex.getMessage();
+                tableRow[tableRow.length - 1] = ex.getMessage();
                 problems.add("Row " + rowNumber + ": " + ex.getMessage());
             }
             previewModel.addRow(tableRow);
@@ -297,5 +299,42 @@ public class CsvImportDialog<T> extends JDialog {
 
     private static String escape(String s) {
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    /** Draws the Status cell as a rounded pill: green for "Ready", red for a problem. */
+    private static final class StatusPill extends javax.swing.table.DefaultTableCellRenderer {
+        private static final long serialVersionUID = 1L;
+        private boolean ok;
+
+        @Override
+        public java.awt.Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
+                boolean focus, int row, int column) {
+            super.getTableCellRendererComponent(table, value, false, false, row, column);
+            ok = "Ready".equals(value);
+            setForeground(ok ? new java.awt.Color(0x2E7D32) : UiTheme.ERROR_RED);
+            setFont(UiTheme.font(UiTheme.Weight.REGULAR, 13f));
+            setBorder(BorderFactory.createEmptyBorder(0, 26, 0, 8));
+            setToolTipText(value == null ? null : value.toString());
+            return this;
+        }
+
+        @Override
+        protected void paintComponent(java.awt.Graphics g) {
+            java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+            g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setColor(getBackground());
+            g2.fillRect(0, 0, getWidth(), getHeight());
+            int textW = getFontMetrics(getFont()).stringWidth(getText());
+            int w = Math.min(getWidth() - 16, textW + 28);
+            int h = 26;
+            g2.setColor(ok ? new java.awt.Color(0xDDF3DF) : new java.awt.Color(0xFDE4E8));
+            g2.fillRoundRect(12, (getHeight() - h) / 2, w, h, h, h);
+            g2.setColor(ok ? new java.awt.Color(0xB9E2BD) : new java.awt.Color(0xF6BFC9));
+            g2.drawRoundRect(12, (getHeight() - h) / 2, w, h, h, h);
+            g2.dispose();
+            setOpaque(false);
+            super.paintComponent(g);
+            setOpaque(true);
+        }
     }
 }

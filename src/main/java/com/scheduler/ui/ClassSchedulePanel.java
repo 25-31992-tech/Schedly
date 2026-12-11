@@ -56,6 +56,10 @@ public class ClassSchedulePanel extends CrudPanel<ClassEntry> {
     private final DefaultComboBoxModel<Section> sections = new DefaultComboBoxModel<>();
     private final DefaultComboBoxModel<Person> teachers = new DefaultComboBoxModel<>();
     private final DefaultComboBoxModel<Room> rooms = new DefaultComboBoxModel<>();
+    /** Every real room. The Room dropdown shows these, or only NO_ROOM for online classes. */
+    private transient List<Room> allRooms = new ArrayList<>();
+    /** The last real room picked, restored when switching back from Online. */
+    private transient Room lastRealRoom;
     private final DefaultComboBoxModel<TimeSlot> slots = new DefaultComboBoxModel<>();
     private final JComboBox<Subject> subjectBox = new JComboBox<>(subjects);
     private final JComboBox<Section> sectionBox = new JComboBox<>(sections);
@@ -80,12 +84,21 @@ public class ClassSchedulePanel extends CrudPanel<ClassEntry> {
         subjectBox.addActionListener(e -> updateUnitsHint());
         sectionBox.addActionListener(e -> updateUnitsHint());
         slotBox.addActionListener(e -> updateUnitsHint());
-        typeBox.addActionListener(e -> updateUnitsHint());
+        typeBox.addActionListener(e -> {
+            updateRoomChoices(); // Online -> no room; Lecture/Laboratory -> real rooms only
+            updateUnitsHint();
+        });
+        roomBox.addActionListener(e -> {
+            if (roomBox.getSelectedItem() instanceof Room r && r != NO_ROOM) {
+                lastRealRoom = r;
+            }
+        });
     }
 
     @Override protected String getTitle() { return "Class schedule"; }
     @Override protected String getItemName() { return "class"; }
     @Override protected CrudDao<ClassEntry> getDao() { return dao; }
+    @Override protected boolean hasExportAndPrint() { return true; }
     @Override protected int getId(ClassEntry c) { return c.getId(); }
 
     @Override
@@ -107,10 +120,8 @@ public class ClassSchedulePanel extends CrudPanel<ClassEntry> {
         reload(subjects, subjectBox, subjectDao.findAll(), Subject::getId);
         reload(sections, sectionBox, sectionDao.findAll(), Section::getId);
         reload(teachers, teacherBox, personDao.findAll(), Person::getId);
-        List<Room> roomChoices = new ArrayList<>();
-        roomChoices.add(NO_ROOM); // only valid for online subjects
-        roomChoices.addAll(roomDao.findAll());
-        reload(rooms, roomBox, roomChoices, Room::getId);
+        allRooms = roomDao.findAll();
+        updateRoomChoices();
         reload(slots, slotBox, slotDao.findAll(), TimeSlot::getId);
     }
 
@@ -147,28 +158,53 @@ public class ClassSchedulePanel extends CrudPanel<ClassEntry> {
         unitsHint = addInfoLine();
     }
 
+    /**
+     * THE RULE: an Online class has no room (the box is locked to "None");
+     * a Lecture/Discussion or Laboratory class must use a real room.
+     */
+    private void updateRoomChoices() {
+        ClassType type = (ClassType) typeBox.getSelectedItem();
+        Room keep = lastRealRoom;
+        rooms.removeAllElements();
+        if (type != null && !type.needsRoom()) {
+            rooms.addElement(NO_ROOM);
+            roomBox.setEnabled(false);
+            return;
+        }
+        allRooms.forEach(rooms::addElement);
+        roomBox.setEnabled(!allRooms.isEmpty());
+        if (keep != null) {
+            select(roomBox, keep.getId(), Room::getId);
+        }
+        if (roomBox.getSelectedIndex() < 0 && rooms.getSize() > 0) {
+            roomBox.setSelectedIndex(0);
+        }
+    }
+
     @Override
     protected void fillForm(ClassEntry c) {
         select(subjectBox, c.getSubject().getId(), Subject::getId);
         select(sectionBox, c.getSection().getId(), Section::getId);
         select(teacherBox, c.getTeacher().getId(), Person::getId);
-        select(roomBox, c.getRoom() == null ? NO_ROOM.getId() : c.getRoom().getId(), Room::getId);
+        typeBox.setSelectedItem(c.getClassType()); // first: it decides which rooms are listed
+        if (c.getRoom() != null) {
+            lastRealRoom = c.getRoom();
+            select(roomBox, c.getRoom().getId(), Room::getId);
+        }
         dayBox.setSelectedItem(c.getDay());
-        typeBox.setSelectedItem(c.getClassType());
         select(slotBox, c.getTimeSlot().getId(), TimeSlot::getId);
         updateUnitsHint();
     }
 
     @Override
     protected void clearFormFields() {
-        for (JComboBox<?> box : List.of(subjectBox, sectionBox, teacherBox, roomBox, slotBox)) {
+        for (JComboBox<?> box : List.of(subjectBox, sectionBox, teacherBox, slotBox)) {
             box.setSelectedIndex(box.getItemCount() > 0 ? 0 : -1);
         }
-        if (roomBox.getItemCount() > 1) {
-            roomBox.setSelectedIndex(1); // first real room; "None (online)" is only for online classes
-        }
+        lastRealRoom = null;
         dayBox.setSelectedIndex(0);
         typeBox.setSelectedItem(ClassType.LECTURE);
+        updateRoomChoices(); // lecture: first real room
         updateUnitsHint();
     }
 
@@ -200,13 +236,15 @@ public class ClassSchedulePanel extends CrudPanel<ClassEntry> {
         return entry;
     }
 
-    /** Lecture and lab classes need a real room; online classes may have none. */
-    private static String roomProblem(ClassType type, Room room) {
-        if (room == null) {
-            return "Please choose a room.";
+    /** Lecture and laboratory classes need a real room; online classes must have none. */
+    private String roomProblem(ClassType type, Room room) {
+        if (type != null && !type.needsRoom()) {
+            return room == null || room == NO_ROOM ? null
+                    : "Online classes don't use a room. Leave the room blank.";
         }
-        if (room == NO_ROOM && type != null && type.needsRoom()) {
-            return type + " classes need a room. Only online classes can have none.";
+        if (room == null || room == NO_ROOM) {
+            return allRooms.isEmpty() ? "Add rooms first (Rooms screen)."
+                    : type + " classes need a room.";
         }
         return null;
     }
@@ -323,16 +361,25 @@ public class ClassSchedulePanel extends CrudPanel<ClassEntry> {
         return entry;
     }
 
-    /** Blank, "Online" or "None" means no room, allowed only for online classes. */
+    /** Online classes: Room must be blank (or "Online"/"None"). Lecture/Laboratory: a real room. */
     private Room parseRoom(ClassType type, String text) {
         String t = text.trim();
-        if (t.isEmpty() || t.equalsIgnoreCase("online") || t.equalsIgnoreCase("none")) {
-            failIf(roomProblem(type, NO_ROOM));
+        boolean blank = t.isEmpty() || t.equalsIgnoreCase("online") || t.equalsIgnoreCase("none");
+        if (blank) {
+            failIf(roomProblem(type, null));
             return null;
         }
+        if (!type.needsRoom()) {
+            throw new IllegalArgumentException("Online classes don't use a room. Leave Room blank (got \""
+                    + text + "\").");
+        }
         String wanted = t.replaceAll("\\s+", " ");
-        return find(rooms, r -> r != NO_ROOM && r.getRoomCode().equalsIgnoreCase(wanted),
-                "No room \"" + text + "\". Add it first.");
+        for (Room r : allRooms) {
+            if (r.getRoomCode().equalsIgnoreCase(wanted)) {
+                return r;
+            }
+        }
+        throw new IllegalArgumentException("No room \"" + text + "\". Add it first.");
     }
 
     private static <T> T find(DefaultComboBoxModel<T> model, java.util.function.Predicate<T> match, String error) {

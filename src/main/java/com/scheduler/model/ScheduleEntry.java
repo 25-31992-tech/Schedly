@@ -56,8 +56,9 @@ public abstract class ScheduleEntry {
         if (!isSameDayAs(other) || !timeSlot.overlaps(other.timeSlot)) {
             return null;
         }
-        if (room != null && room.isSameAs(other.room)) { // online classes have no room
-            return describeClash(room, other);
+        Room mine = getRoom(); // getRoom(), not the field: ClassEntry says online classes have no room
+        if (mine != null && mine.isSameAs(other.getRoom())) {
+            return describeClash(mine, other);
         }
         if (getPerson().isSameAs(other.getPerson())) {
             return describeClash(getPerson(), other);

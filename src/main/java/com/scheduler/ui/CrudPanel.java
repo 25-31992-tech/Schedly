@@ -60,7 +60,7 @@ public abstract class CrudPanel<T> extends JPanel implements Refreshable {
     private final JLabel countLabel = new JLabel(" ");
     private final JLabel formTitle = new JLabel();
     private final JPanel formFields = new JPanel(new GridBagLayout());
-    private final JButton deleteButton = new JButton("Delete");
+    private final JButton deleteButton = UiTheme.danger(new JButton("Delete"));
     private final JLabel formAlert = new JLabel();
     private final List<JLabel> errorLabels = new ArrayList<>();
     private final List<JComponent> inputs = new ArrayList<>();
@@ -126,6 +126,11 @@ public abstract class CrudPanel<T> extends JPanel implements Refreshable {
         }
     }
 
+    /** True = show Export CSV and Print buttons under the table (the schedules use this). */
+    protected boolean hasExportAndPrint() {
+        return false;
+    }
+
     /** Extra controls for the toolbar row (Exam schedule: date + Generate). Null = none. */
     protected JComponent buildToolbarExtras() {
         return null;
@@ -172,17 +177,16 @@ public abstract class CrudPanel<T> extends JPanel implements Refreshable {
     // ---------- Building the screen ----------
 
     protected final void initialize() {
-        setLayout(new BorderLayout(24, 16));
-        setBorder(BorderFactory.createEmptyBorder(24, 32, 24, 32));
-
-        JLabel heading = new JLabel(getTitle());
-        heading.setFont(heading.getFont().deriveFont(Font.BOLD, 26f));
-        add(heading, BorderLayout.NORTH);
+        // Person 1's design: search + buttons on top, "desk calendar" table on the left,
+        // rounded form card on the right. (No big title: the orange sidebar item shows where you are.)
+        setLayout(new BorderLayout(32, 20));
+        setBorder(BorderFactory.createEmptyBorder(20, 32, 20, 32));
         add(buildTableArea(), BorderLayout.CENTER);
         add(buildFormArea(), BorderLayout.EAST);
 
         buildForm();
         formFields.add(Box.createVerticalGlue(), gbc(nextFormRow++, 1.0));
+        RoundedPanel.seeThrough(formFields); // panels inside the form (e.g. the date picker) show the card color
         startNew();
         refresh();
     }
@@ -198,13 +202,13 @@ public abstract class CrudPanel<T> extends JPanel implements Refreshable {
 
             @Override
             public Class<?> getColumnClass(int column) {
-                // lets the ID column sort as numbers (2 before 10), not text
-                Object v = getRowCount() > 0 ? getValueAt(0, column) : null;
-                return v != null ? v.getClass() : Object.class;
+                // IDs sort as numbers (2 before 10), times and days in real order (REQ-12)
+                return TableTools.sortClass(this, column);
             }
         };
         table = new JTable(model);
-        table.setRowHeight(32);
+        table.setRowHeight(46);
+        table.getTableHeader().setReorderingAllowed(false);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setFillsViewportHeight(true);
         String[] names = getColumnNames();
@@ -213,7 +217,7 @@ public abstract class CrudPanel<T> extends JPanel implements Refreshable {
                 table.getColumnModel().getColumn(i).setMaxWidth(70); // small numbers: keep narrow
             }
         }
-        sorter = new TableRowSorter<>(model);
+        sorter = TableTools.sorter(model);
         table.setRowSorter(sorter); // click a column header to sort
         table.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting() && table.getSelectedRow() >= 0) {
@@ -226,89 +230,132 @@ public abstract class CrudPanel<T> extends JPanel implements Refreshable {
             @Override public void removeUpdate(DocumentEvent e) { applySearch(); }
             @Override public void changedUpdate(DocumentEvent e) { applySearch(); }
         });
-        searchField.putClientProperty("JTextField.placeholderText", "Type to filter...");
+        UiTheme.searchField(searchField);
+        // REQ-13: suggest matching values from the table while typing
+        AutoComplete.attach(searchField, this::searchSuggestions);
 
-        JButton addButton = UiTheme.primary(new JButton("Add " + getItemName()));
+        JButton addButton = UiTheme.primary(new JButton("Add " + capitalize(getItemName())));
         addButton.addActionListener(e -> startNew());
 
-        JPanel searchRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        JPanel searchBox = new JPanel(new BorderLayout(0, 4));
-        searchBox.add(new JLabel("Search"), BorderLayout.NORTH);
-        searchBox.add(searchField, BorderLayout.CENTER);
-        searchRow.add(searchBox);
-        searchRow.add(Box.createHorizontalStrut(16));
-        JPanel addWrap = new JPanel(new BorderLayout());
-        addWrap.add(new JLabel(" "), BorderLayout.NORTH); // lines the button up with the field
-        addWrap.add(addButton, BorderLayout.CENTER);
-        searchRow.add(addWrap);
-        if (getCsvHeaders() != null) {
-            JButton importButton = new JButton("Import CSV");
-            importButton.addActionListener(e -> openCsvImport());
-            JPanel importWrap = new JPanel(new BorderLayout());
-            importWrap.add(new JLabel(" "), BorderLayout.NORTH);
-            importWrap.add(importButton, BorderLayout.CENTER);
-            searchRow.add(Box.createHorizontalStrut(8));
-            searchRow.add(importWrap);
-        }
+        searchField.setPreferredSize(new Dimension(420, 46));
+
+        // labels on top, every control centered on one line; Add / Import pushed to the right
+        List<JComponent> left = new ArrayList<>();
+        left.add(new UiTheme.Labeled("Search", searchField));
         JComponent extras = buildToolbarExtras();
-        if (extras != null) {
-            searchRow.add(Box.createHorizontalStrut(24));
-            searchRow.add(extras);
+        if (extras instanceof UiTheme.Labeled) {
+            left.add(extras);
+        } else if (extras != null) {
+            for (java.awt.Component c : extras.getComponents()) {
+                left.add((JComponent) c);
+            }
         }
+        List<JComponent> right = new ArrayList<>();
+        right.add(sized(addButton));
+        if (getCsvHeaders() != null) {
+            JButton importButton = UiTheme.secondary(new JButton("Import CSV"));
+            importButton.addActionListener(e -> openCsvImport());
+            right.add(sized(importButton));
+        }
+        JPanel searchRow = UiTheme.toolbar(left, right);
 
-        countLabel.setForeground(Color.GRAY);
+        UiTheme.footnote(countLabel);
 
-        JPanel area = new JPanel(new BorderLayout(0, 12));
+        JPanel area = new JPanel(new BorderLayout(0, 14));
         area.add(searchRow, BorderLayout.NORTH);
-        area.add(new JScrollPane(table), BorderLayout.CENTER);
-        area.add(countLabel, BorderLayout.SOUTH);
+        area.add(new BinderCard(new JScrollPane(table)), BorderLayout.CENTER);
+        if (hasExportAndPrint()) {
+            JButton export = UiTheme.secondary(new JButton("Export CSV"));
+            export.addActionListener(e -> TableTools.exportCsv(this, table, getTitle()));
+            JButton print = UiTheme.secondary(new JButton("Print"));
+            print.addActionListener(e -> TableTools.print(this, table, getTitle()));
+            JPanel bottom = new JPanel(new BorderLayout());
+            JPanel outButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+            outButtons.add(export);
+            outButtons.add(print);
+            bottom.add(countLabel, BorderLayout.WEST);
+            bottom.add(outButtons, BorderLayout.EAST);
+            area.add(bottom, BorderLayout.SOUTH);
+        } else {
+            area.add(countLabel, BorderLayout.SOUTH);
+        }
         return area;
     }
 
     private JPanel buildFormArea() {
-        formTitle.setFont(formTitle.getFont().deriveFont(Font.PLAIN, 18f));
+        formTitle.setFont(UiTheme.font(UiTheme.Weight.BOLD, 22f));
+        formTitle.setHorizontalAlignment(JLabel.CENTER);
+        formTitle.setBorder(BorderFactory.createEmptyBorder(22, 16, 14, 16));
 
         JButton saveButton = UiTheme.primary(new JButton("Save"));
         saveButton.addActionListener(e -> save());
-        JButton clearButton = new JButton("Clear");
+        JButton clearButton = UiTheme.secondary(new JButton("Clear"));
+        clearButton.setBackground(java.awt.Color.WHITE);
         clearButton.addActionListener(e -> startNew());
-        deleteButton.setForeground(ERROR_RED);
         deleteButton.addActionListener(e -> deleteSelected());
 
-        JPanel buttons = new JPanel();
-        buttons.setLayout(new BoxLayout(buttons, BoxLayout.X_AXIS));
-        buttons.add(saveButton);
-        buttons.add(Box.createHorizontalStrut(8));
-        buttons.add(clearButton);
-        buttons.add(Box.createHorizontalStrut(8));
-        buttons.add(deleteButton);
+        JPanel buttons = new JPanel(new java.awt.GridLayout(1, 3, 8, 0)); // three equal buttons
+        buttons.add(sized(saveButton));
+        buttons.add(sized(clearButton));
+        buttons.add(sized(deleteButton));
 
-        JPanel box = new JPanel();
-        box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
-        box.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(0xCCCCCC)),
-                BorderFactory.createEmptyBorder(16, 16, 16, 16)));
-        formTitle.setAlignmentX(LEFT_ALIGNMENT);
+        // orange bar under the card title, edge to edge
+        JPanel bar = new JPanel();
+        bar.setBackground(UiTheme.ORANGE);
+        bar.setPreferredSize(new Dimension(10, 9));
+
+        JPanel head = new JPanel(new BorderLayout());
+        head.add(formTitle, BorderLayout.CENTER);
+        head.add(bar, BorderLayout.SOUTH);
+
+        JPanel body = new JPanel();
+        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+        body.setBorder(BorderFactory.createEmptyBorder(14, 20, 20, 20));
         formFields.setAlignmentX(LEFT_ALIGNMENT);
         buttons.setAlignmentX(LEFT_ALIGNMENT);
-        box.add(formTitle);
-        box.add(Box.createVerticalStrut(12));
-        box.add(formFields);
+        body.add(formFields);
         formAlert.setOpaque(true);
-        formAlert.setBackground(new Color(0xFCECEE));
-        formAlert.setForeground(new Color(0x8A0018));
+        formAlert.setBackground(new Color(0xFDECEF));
+        formAlert.setForeground(ERROR_RED);
+        formAlert.setFont(UiTheme.font(UiTheme.Weight.REGULAR, 13f));
         formAlert.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(ERROR_RED), BorderFactory.createEmptyBorder(8, 10, 8, 10)));
         formAlert.setAlignmentX(LEFT_ALIGNMENT);
         formAlert.setVisible(false);
-        box.add(formAlert);
-        box.add(Box.createVerticalStrut(12));
-        box.add(buttons);
+        body.add(formAlert);
+        body.add(Box.createVerticalStrut(12));
+        body.add(buttons);
+
+        RoundedPanel card = new RoundedPanel(new BorderLayout(), 48, UiTheme.SAND, UiTheme.LINE);
+        card.add(head, BorderLayout.NORTH);
+        card.add(body, BorderLayout.CENTER);
+        RoundedPanel.seeThrough(card);
+        bar.setOpaque(true);
+        formAlert.setOpaque(true);
 
         JPanel wrapper = new JPanel(new BorderLayout());
         wrapper.setPreferredSize(new Dimension(340, 0));
-        wrapper.add(box, BorderLayout.NORTH);
+        wrapper.setBorder(BorderFactory.createEmptyBorder(52, 0, 0, 0)); // starts level with the table's orange band
+        wrapper.add(card, BorderLayout.NORTH);
         return wrapper;
+    }
+
+    /** Buttons in the design are tall and roomy. */
+    private static JButton sized(JButton b) {
+        Dimension d = b.getPreferredSize();
+        b.setPreferredSize(new Dimension(Math.max(d.width, 96), 44));
+        return b;
+    }
+
+    /** "time slot" -> "Time Slot", for button and card titles. */
+    private static String capitalize(String s) {
+        StringBuilder sb = new StringBuilder();
+        for (String word : s.split(" ")) {
+            if (!word.isEmpty()) {
+                sb.append(sb.length() > 0 ? " " : "").append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
+            }
+        }
+        return sb.toString();
     }
 
     /**
@@ -318,7 +365,11 @@ public abstract class CrudPanel<T> extends JPanel implements Refreshable {
     protected JLabel addField(String label, JComponent input) {
         JLabel error = new JLabel(" ");
         error.setForeground(ERROR_RED);
-        formFields.add(new JLabel(label), gbc(nextFormRow++, 0));
+        error.setFont(UiTheme.font(UiTheme.Weight.REGULAR, 12f));
+        formFields.add(UiTheme.fieldLabel(label), gbc(nextFormRow++, 0));
+        if (input instanceof javax.swing.JTextField || input instanceof javax.swing.JComboBox) {
+            input.setPreferredSize(new Dimension(10, 36));
+        }
         formFields.add(input, gbc(nextFormRow++, 0));
         formFields.add(error, gbc(nextFormRow++, 0));
         errorLabels.add(error);
@@ -406,6 +457,20 @@ public abstract class CrudPanel<T> extends JPanel implements Refreshable {
         }
     }
 
+    /** Every distinct value in the table (all rows, all columns), for auto-complete. */
+    private List<String> searchSuggestions() {
+        java.util.Set<String> values = new java.util.LinkedHashSet<>();
+        for (int r = 0; r < model.getRowCount(); r++) {
+            for (int c = 0; c < model.getColumnCount(); c++) {
+                Object v = model.getValueAt(r, c);
+                if (v != null && !(v instanceof Number)) {
+                    values.add(v.toString());
+                }
+            }
+        }
+        return new ArrayList<>(values);
+    }
+
     private void applySearch() {
         String text = searchField.getText().trim();
         sorter.setRowFilter(text.isEmpty() ? null
@@ -418,8 +483,8 @@ public abstract class CrudPanel<T> extends JPanel implements Refreshable {
         String name = getItemName();
         String plural = items.size() == 1 ? name
                 : name.endsWith("s") || name.endsWith("x") || name.endsWith("ch") ? name + "es" : name + "s";
-        countLabel.setText(shown == items.size() ? items.size() + " " + plural
-                : shown + " of " + items.size() + " " + plural);
+        countLabel.setText((shown == items.size() ? items.size() + " " + plural
+                : shown + " of " + items.size() + " " + plural) + " \u00b7 Click a row to edit it. Click a column header to sort.");
     }
 
     private void startNew() {
@@ -427,7 +492,7 @@ public abstract class CrudPanel<T> extends JPanel implements Refreshable {
         table.clearSelection();
         clearErrors();
         clearFormFields();
-        formTitle.setText("New " + getItemName());
+        formTitle.setText("New " + capitalize(getItemName()));
         deleteButton.setEnabled(false);
         if (!inputs.isEmpty()) {
             inputs.get(0).requestFocusInWindow();
@@ -438,7 +503,7 @@ public abstract class CrudPanel<T> extends JPanel implements Refreshable {
         editing = item;
         clearErrors();
         fillForm(item);
-        formTitle.setText("Edit " + getItemName());
+        formTitle.setText("Edit " + capitalize(getItemName()));
         deleteButton.setEnabled(true);
     }
 

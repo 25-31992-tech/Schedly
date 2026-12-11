@@ -29,6 +29,21 @@ public class Teacher extends User {
         return person != null ? person.getDisplayName() : getUsername();
     }
 
+    /** Teachers have no ID number in the system, so they all start with this. */
+    public static final String DEFAULT_PASSWORD = "Scheduly123";
+
+    @Override
+    public String getDefaultPassword() {
+        return DEFAULT_PASSWORD;
+    }
+
+    /** Classes I teach and exams I proctor. getPerson() is the teacher for a class and the proctor for an exam. */
+    @Override
+    public boolean isInvolvedIn(ScheduleEntry entry) {
+        Person p = entry.getPerson();
+        return person != null && p != null && p.getId() == person.getId();
+    }
+
     public Person getPerson() { return person; }
     public void setPerson(Person person) { this.person = person; }
 }

@@ -88,6 +88,7 @@ public class ExamSchedulePanel extends CrudPanel<ExamEntry> {
     @Override protected String getTitle() { return "Exam schedule"; }
     @Override protected String getItemName() { return "exam"; }
     @Override protected CrudDao<ExamEntry> getDao() { return dao; }
+    @Override protected boolean hasExportAndPrint() { return true; }
     @Override protected int getId(ExamEntry e) { return e.getId(); }
 
     @Override
@@ -109,13 +110,12 @@ public class ExamSchedulePanel extends CrudPanel<ExamEntry> {
     protected JComponent buildToolbarExtras() {
         JButton generate = UiTheme.primary(new JButton("Generate schedule"));
         generate.addActionListener(e -> generateFor(generateDate.getDate()));
-        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        row.add(generateDate);
-        row.add(generate);
-        JPanel box = new JPanel(new BorderLayout(0, 4));
-        box.add(new JLabel("Fill in TBA exams on"), BorderLayout.NORTH);
-        box.add(row, BorderLayout.CENTER);
-        return box;
+        generate.setPreferredSize(new java.awt.Dimension(generate.getPreferredSize().width + 8, 44));
+        // two toolbar items: the date (with its label) and the button, centered on the search line
+        JPanel items = new JPanel();
+        items.add(new UiTheme.Labeled("Fill in TBA exams on", generateDate));
+        items.add(generate);
+        return items;
     }
 
     private void generateFor(LocalDate date) {
@@ -242,7 +242,8 @@ public class ExamSchedulePanel extends CrudPanel<ExamEntry> {
         addField("Proctor", proctorBox);
         addField("Room", roomBox);
         assignError = addField("Time slot", slotBox);
-        JButton toTba = new JButton("Set back to TBA");
+        JButton toTba = UiTheme.secondary(new JButton("Set back to TBA"));
+        toTba.setBackground(java.awt.Color.WHITE);
         toTba.addActionListener(e -> setAllTba());
         addField(" ", toTba);
     }

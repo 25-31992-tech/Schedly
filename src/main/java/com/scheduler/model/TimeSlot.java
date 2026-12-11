@@ -4,7 +4,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 
 /** One block on the fixed time menu, e.g. 7:00 AM - 10:00 AM. */
-public class TimeSlot {
+public class TimeSlot implements Comparable<TimeSlot> {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("h:mm a");
 
@@ -18,6 +18,13 @@ public class TimeSlot {
         this.id = id;
         this.startTime = startTime;
         this.endTime = endTime;
+    }
+
+    /** Sorting: earlier start first, then earlier end (so 1:00 PM comes after 10:00 AM, not before). */
+    @Override
+    public int compareTo(TimeSlot other) {
+        int byStart = startTime.compareTo(other.startTime);
+        return byStart != 0 ? byStart : endTime.compareTo(other.endTime);
     }
 
     /** True if the two slots share any minute. 7-10 and 10-1 do NOT overlap. */

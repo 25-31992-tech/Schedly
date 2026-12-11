@@ -5,6 +5,7 @@ public class Person extends Resource {
 
     private String fullName;
     private String title; // Mr., Ms., Dr.
+    private String email; // school email, optional; used to sign up and log in
 
     public Person() { }
 
@@ -29,4 +30,7 @@ public class Person extends Resource {
 
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
+
+    public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
 }

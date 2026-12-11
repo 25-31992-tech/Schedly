@@ -25,8 +25,8 @@ public class UserDAO implements CrudDao<User> {
 
     private static final String SELECT = """
             SELECT u.id, u.username, u.password_hash, u.salt, u.role,
-                   p.id AS p_id, p.full_name AS p_name, p.title AS p_title,
-                   st.id AS st_id, st.student_number AS st_number, st.full_name AS st_name,
+                   p.id AS p_id, p.full_name AS p_name, p.title AS p_title, p.email AS p_email,
+                   st.id AS st_id, st.student_number AS st_number, st.full_name AS st_name, st.email AS st_email,
                    sec.id AS sec_id, sec.name AS sec_name
             FROM users u
             LEFT JOIN persons p ON p.id = u.person_id
@@ -55,6 +55,30 @@ public class UserDAO implements CrudDao<User> {
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? map(rs) : null;
             }
+        }
+    }
+
+    /** For login and sign-up: the account of the teacher or student with this school email, or null. */
+    public User findByEmail(String email) throws SQLException {
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(SELECT
+                     + " WHERE lower(p.email) = lower(?) OR lower(st.email) = lower(?)")) {
+            ps.setString(1, email);
+            ps.setString(2, email);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? map(rs) : null;
+            }
+        }
+    }
+
+    /** Changes only the password (used by "Change password"). */
+    public void updatePassword(int userId, String passwordHash, String salt) throws SQLException {
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement("UPDATE users SET password_hash = ?, salt = ? WHERE id = ?")) {
+            ps.setString(1, passwordHash);
+            ps.setString(2, salt);
+            ps.setInt(3, userId);
+            ps.executeUpdate();
         }
     }
 
@@ -136,11 +160,17 @@ public class UserDAO implements CrudDao<User> {
         String salt = rs.getString("salt");
         return switch (Role.valueOf(rs.getString("role"))) {
             case ADMIN -> new Admin(id, username, hash, salt);
-            case TEACHER -> new Teacher(id, username, hash, salt,
-                    new Person(rs.getInt("p_id"), rs.getString("p_name"), rs.getString("p_title")));
-            case STUDENT -> new Student(id, username, hash, salt,
-                    new StudentRecord(rs.getInt("st_id"), rs.getString("st_number"), rs.getString("st_name"),
-                            new Section(rs.getInt("sec_id"), rs.getString("sec_name"))));
+            case TEACHER -> {
+                Person p = new Person(rs.getInt("p_id"), rs.getString("p_name"), rs.getString("p_title"));
+                p.setEmail(rs.getString("p_email"));
+                yield new Teacher(id, username, hash, salt, p);
+            }
+            case STUDENT -> {
+                StudentRecord s = new StudentRecord(rs.getInt("st_id"), rs.getString("st_number"),
+                        rs.getString("st_name"), new Section(rs.getInt("sec_id"), rs.getString("sec_name")));
+                s.setEmail(rs.getString("st_email"));
+                yield new Student(id, username, hash, salt, s);
+            }
         };
     }
 }
