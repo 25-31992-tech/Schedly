@@ -295,9 +295,10 @@ public abstract class CrudPanel<T> extends JPanel implements Refreshable {
         deleteButton.addActionListener(e -> deleteSelected());
 
         JPanel buttons = new JPanel(new java.awt.GridLayout(1, 3, 8, 0)); // three equal buttons
-        buttons.add(sized(saveButton));
-        buttons.add(sized(clearButton));
-        buttons.add(sized(deleteButton));
+        for (JButton b : new JButton[] {saveButton, clearButton, deleteButton}) {
+            b.setMargin(new java.awt.Insets(6, 6, 6, 6)); // so "Delete" fits even when the scrollbar shows
+            buttons.add(sized(b));
+        }
 
         // orange bar under the card title, edge to edge
         JPanel bar = new JPanel();
@@ -333,10 +334,21 @@ public abstract class CrudPanel<T> extends JPanel implements Refreshable {
         bar.setOpaque(true);
         formAlert.setOpaque(true);
 
+        // The card scrolls when the window is too short for all its fields (e.g. New Exam on a laptop),
+        // so Save / Clear / Delete can always be reached.
+        ScrollableColumn column = new ScrollableColumn();
+        column.add(card, BorderLayout.NORTH);
+        javax.swing.JScrollPane scroll = new javax.swing.JScrollPane(column,
+                javax.swing.JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, javax.swing.JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.getVerticalScrollBar().setUnitIncrement(18);
+
         JPanel wrapper = new JPanel(new BorderLayout());
-        wrapper.setPreferredSize(new Dimension(340, 0));
+        wrapper.setPreferredSize(new Dimension(350, 0));
         wrapper.setBorder(BorderFactory.createEmptyBorder(52, 0, 0, 0)); // starts level with the table's orange band
-        wrapper.add(card, BorderLayout.NORTH);
+        wrapper.add(scroll, BorderLayout.CENTER);
         return wrapper;
     }
 
@@ -555,5 +567,26 @@ public abstract class CrudPanel<T> extends JPanel implements Refreshable {
             }
         }
         startNew();
+    }
+
+    /** A see-through panel that fills the scroll pane's width and only scrolls up and down. */
+    private static final class ScrollableColumn extends JPanel implements javax.swing.Scrollable {
+        private static final long serialVersionUID = 1L;
+
+        ScrollableColumn() {
+            super(new BorderLayout());
+            setOpaque(false);
+            setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 6)); // room for the scrollbar
+        }
+
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+
+        @Override public int getScrollableUnitIncrement(java.awt.Rectangle r, int o, int d) { return 18; }
+
+        @Override public int getScrollableBlockIncrement(java.awt.Rectangle r, int o, int d) { return r.height - 40; }
+
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
     }
 }
